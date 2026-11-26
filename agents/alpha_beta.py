@@ -92,11 +92,11 @@ def _open_points(n_self, win_len):
     return OPEN_LINE_SCORES.get(win_len - n_self, 0)
 
 
-@register_agent("student_agent")  # do not change this string
-class StudentAgent(Agent):
+@register_agent("AlphaBeta")  # do not change this string
+class AlphaBeta(Agent):
     def __init__(self):
         super().__init__()
-        self.name = "StudentAgent"
+        self.name = "AlphaBeta"
         self.last_depth = 0
         self.last_score = 0
         self.last_nodes = 0
