@@ -1,6 +1,9 @@
+import math
 import numpy as np
 
 import constants
+from agents import evaluation
+from agents.game_state import CustomBackend
 from helpers import top_view, _LINE_ROWS, _LINE_COLS
 
 def four_line_counts(board, player, opponent):
@@ -21,7 +24,7 @@ weights_1 = np.array([1, 2, 3])
 best_score = weights_1[2] * 1 + weights_1[1] * 2
 
 # returns dict giving {player: score, opponent: score}
-def eval_fn1(board, player, opponent):
+def eval_fn1(board, reserves, player, opponent):
     p = four_line_counts(board, player, opponent)
     o = four_line_counts(board, opponent, player)
 
@@ -30,4 +33,20 @@ def eval_fn1(board, player, opponent):
     p1_score = 0.5 * ((score1 - score2) / best_score + 1)
 
     return {player : p1_score, opponent: 1 - p1_score}
+
+def evaluate(state, player):
+    return 2 * eval_fn1(state.board, None, player, 3 - player)[player] - 1
+
+EVAL_FN2_SCALE = 2500.0
+
+def eval_fn2(board, reserves, player, opponent):
+    state = CustomBackend(board, reserves, player)
+    raw = evaluation.evaluate(state, player)
+    if raw >= evaluation.MATE - 1:
+        p_score = 1.0
+    else:
+        p_score = 1.0 / (1.0 + math.exp(-raw / EVAL_FN2_SCALE))
+    return {player: p_score, opponent: 1.0 - p_score}
+
+
 

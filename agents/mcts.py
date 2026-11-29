@@ -4,7 +4,7 @@ import random
 from typing import Any
 
 # TODO: remove
-from agents.evaluation_functions import eval_fn1
+from agents.evaluation_functions import eval_fn1, eval_fn2
 from agents.mcts_helpers import Timeout, after, check_timeout, score
 
 from agents.agent import Agent
@@ -16,8 +16,7 @@ import constants
 import numpy as np
 import time
 
-SEARCH_DEPTH = 4
-EVAL_FN = eval_fn1 # TODO: put this in line if we submit
+EVAL_FNS = [eval_fn2, eval_fn1] # TODO: put this in line if we submit
 
 
 class Node:
@@ -50,14 +49,14 @@ class Node:
         self.num += 1
         self.wins += winner[self.opponent]
 
-def uct_policy(node: Node) -> Move:
-    return max(node.child_by_move.keys(), key=lambda mv: node.children[node.child_by_move[mv]].uct())
+def uct_policy(node: Node, c=1.41) -> Move:
+    return max(node.child_by_move.keys(), key=lambda mv: node.children[node.child_by_move[mv]].uct(c))
 
 
 @register_agent("VanillaMCTS")
 class VanillaMCTS(Agent):
 
-    def __init__(self):
+    def __init__(self, depth_limit=None, eval_fn=1, c=1.41, select_by="num"):
         """Set up your agent. This runs once per game, before the first move, and must finish
         within INIT_TIME_LIMIT seconds."""
         super().__init__()
@@ -68,11 +67,30 @@ class VanillaMCTS(Agent):
         self.start = time.perf_counter()
         self.ply = None
         self.rng = np.random.default_rng()
+        self.depth_limit = depth_limit
+        self.c = c
+        self.select_by = select_by
+
+
+        self.eval_fn = EVAL_FNS[eval_fn]
+
+        self.default_policy_usages = 0
+        self.tree_policy_usages = 0
+        self.max_tree_depth = 0
+        self.leaf_depth_sum = 0
+        self.leaf_count = 0
+        self.last_stats = {}
+
 
 
     def rollout(self, node, ply=0):
         s = score(node.board, node.reserves, node.player, ply)
         if s is not None:
+            d = ply - self.ply
+            if d > self.max_tree_depth:
+                self.max_tree_depth = d
+            self.leaf_depth_sum += d
+            self.leaf_count += 1
             node.update_score(s)
             return s
         check_timeout(self.start, self.margin)
@@ -87,10 +105,13 @@ class VanillaMCTS(Agent):
             return w
 
         if not node.untried_moves:
-            move = uct_policy(node)
+            self.tree_policy_usages += 1
+            move = uct_policy(node, self.c)
             next_node = node.children[node.child_by_move[move]]
             winner = self.rollout(next_node, ply + 1)
         else:
+            self.default_policy_usages += 1
+
             move = node.untried_moves[-1]
             next_b, next_r = after(node.board, node.reserves, node.player, move)
             next_node = Node(next_b, next_r, node.opponent, node.player, parent=node)
@@ -99,7 +120,7 @@ class VanillaMCTS(Agent):
             next_b, next_r = copy_state(next_b, next_r)
             player, opponent = next_node.player, next_node.opponent
             sim_ply = ply + 1
-            while (winner := score(next_b, next_r, player, sim_ply, sim_ply-ply, SEARCH_DEPTH, EVAL_FN)) is None:
+            while (winner := score(next_b, next_r, player, sim_ply, sim_ply-ply, self.depth_limit, self.eval_fn)) is None:
                 check_timeout(self.start, self.margin)
                 sim_move = random_move(next_b, next_r, player, rng=self.rng)
                 if sim_move is None:
@@ -113,6 +134,11 @@ class VanillaMCTS(Agent):
                 player, opponent = opponent, player
                 sim_ply += 1
             next_node.update_score(winner)
+            d = ply - self.ply + 1
+            if d > self.max_tree_depth:
+                self.max_tree_depth = d
+            self.leaf_depth_sum += d
+            self.leaf_count += 1
 
             node.untried_moves.pop()
             node.children[next_key] = next_node
@@ -129,6 +155,12 @@ class VanillaMCTS(Agent):
         Agent.step in agents/agent.py explains each argument and the time limit.
         """
         self.start = time.perf_counter()
+        self.default_policy_usages = 0
+        self.tree_policy_usages = 0
+        self.max_tree_depth = 0
+        self.leaf_depth_sum = 0
+        self.leaf_count = 0
+        self.last_stats = {}
         # ALLOW_MOVES and WIN_LENGTH (from constants) are the rule flags of this game.
         # helpers.get_valid_moves / check_winner already respect them; your own
         # move generator and evaluation function must too.
@@ -154,17 +186,31 @@ class VanillaMCTS(Agent):
 
         self.ply += 2
         if not self.current_node.child_by_move:
+            self.last_stats = {"simulations": num_rollouts, "root_children_expanded": 0}
             self.last_node = None
             return random_move(board, reserves, player, rng=self.rng)
 
-        move = max(
-            self.current_node.child_by_move.keys(),
-            key=lambda mv: (
-                self.current_node.children[self.current_node.child_by_move[mv]].num,
-                self.current_node.children[self.current_node.child_by_move[mv]].value(),
-            ),
-        )
-        self.last_node = self.current_node.children[self.current_node.child_by_move[move]]
+        def select_key(mv):
+            child = self.current_node.children[self.current_node.child_by_move[mv]]
+            if self.select_by == "value":
+                return (child.value(), child.num)
+            return (child.num, child.value())
+
+        move = max(self.current_node.child_by_move.keys(), key=select_key)
+        best_child = self.current_node.children[self.current_node.child_by_move[move]]
+        total_visits = sum(c.num for c in self.current_node.children.values())
+        self.last_stats = {
+            "simulations": num_rollouts,
+            "tree_policy_usages": self.tree_policy_usages,
+            "default_policy_usages": self.default_policy_usages,
+            "max_tree_depth": self.max_tree_depth,
+            "mean_tree_depth": round(self.leaf_depth_sum / self.leaf_count, 2) if self.leaf_count else 0.0,
+            "root_children_expanded": len(self.current_node.child_by_move),
+            "best_move_visit_share": round(best_child.num / total_visits, 4) if total_visits else 0.0,
+        }
+        self.last_node = best_child
         self.last_node.parent = None
-        print(f"Simulated games: {num_rollouts}")
+        # print(f"Simulated games: {num_rollouts} | "
+        #       f"Tree policy usages: {self.tree_policy_usages} | "
+        #       f"Default policy usages: {self.default_policy_usages}")
         return move

@@ -3,7 +3,7 @@ import math
 import random
 
 # TODO: remove
-from agents.evaluation_functions import eval_fn1
+from agents.evaluation_functions import eval_fn1, eval_fn2
 from agents.mcts_helpers import Timeout, after, check_timeout, score
 
 from agents.agent import Agent
@@ -16,13 +16,12 @@ import constants
 import numpy as np
 import time
 
-SEARCH_DEPTH = 4
-EVAL_FN = eval_fn1 # TODO: put this in line if we submit
+EVAL_FNS = [eval_fn2, eval_fn1] # TODO: put this in line if we submit
 
 @register_agent("GraphMCTS")
 class GraphMCTS(Agent):
 
-    def __init__(self):
+    def __init__(self, depth_limit=4, eval_fn=1):
         """Set up your agent. This runs once per game, before the first move, and must finish
         within INIT_TIME_LIMIT seconds."""
         super().__init__()
@@ -31,6 +30,10 @@ class GraphMCTS(Agent):
         self.start = time.perf_counter()
         self.ply = None
         self.rng = np.random.default_rng()
+        self.depth_limit = depth_limit
+        self.eval_fn = None if eval_fn is None else EVAL_FNS[eval_fn]
+        self.default_policy_usages = 0
+        self.tree_policy_usages = 0
         self.value_function : dict[bytes, tuple[int, int]] = {} # key -> (wins, num)
         self.untried_moves : dict[bytes, list[Move] | None] = {}
         self.tried_moves : dict[bytes, dict[Move, bytes] | None] = {} # key -> Move -> key
@@ -70,11 +73,13 @@ class GraphMCTS(Agent):
             return w
 
         if not self.untried_moves.get(key):
+            self.tree_policy_usages += 1
             move = self.uct_policy(key)
             next_key = self.tried_moves[key][move]
             nxt = self.states[next_key]
             winner = self.rollout(*nxt, ply + 1)
         else:
+            self.default_policy_usages += 1
             move = self.untried_moves[key][-1]
 
             next_b, next_r = after(board, reserves, player, move)
@@ -85,7 +90,7 @@ class GraphMCTS(Agent):
             next_b, next_r = copy_state(next_b, next_r)
 
             sim_ply = ply + 1
-            while (winner := score(next_b, next_r, next_player, sim_ply, sim_ply - ply, SEARCH_DEPTH, EVAL_FN)) is None:
+            while (winner := score(next_b, next_r, next_player, sim_ply, sim_ply - ply, self.depth_limit, self.eval_fn)) is None:
                 check_timeout(self.start, self.margin)
 
                 sim_move = random_move(next_b, next_r, next_player, rng=self.rng)
@@ -120,6 +125,8 @@ class GraphMCTS(Agent):
         Agent.step in agents/agent.py explains each argument and the time limit.
         """
         self.start = time.perf_counter()
+        self.default_policy_usages = 0
+        self.tree_policy_usages = 0
         # ALLOW_MOVES and WIN_LENGTH (from constants) are the rule flags of this game.
         # helpers.get_valid_moves / check_winner already respect them; your own
         # move generator and evaluation function must too.
@@ -148,5 +155,7 @@ class GraphMCTS(Agent):
             return n, w / n
 
         move = max(self.tried_moves[key].keys(), key=select)
-        print(f"Simulated games: {num_rollouts}")
+        print(f"Simulated games: {num_rollouts} | "
+              f"Tree policy usages: {self.tree_policy_usages} | "
+              f"Default policy usages: {self.default_policy_usages}")
         return move

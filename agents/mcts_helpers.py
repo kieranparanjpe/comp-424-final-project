@@ -57,6 +57,6 @@ def score(board, reserves, player, ply, relative_depth=None, maximum_depth=None,
         return {winner: 1, 3 - winner: 0}
 
     if relative_depth is not None and maximum_depth is not None and eval_fn is not None and relative_depth > maximum_depth:
-        return eval_fn(board, player, 3 - player)
+        return eval_fn(board, reserves, player, 3 - player)
 
     return None
