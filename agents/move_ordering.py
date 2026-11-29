@@ -1,5 +1,7 @@
 """Shared move-ordering heuristics for either backend."""
 
+import random
+
 from agents.game_state import COORD_TO_INDEX, PLACEMENT_SRC, EMPTY
 
 MAX_KILLER_PLY = 48
@@ -74,3 +76,16 @@ class MoveOrdering:
         dest = COORD_TO_INDEX[move.dest]
         row = self.history[player][src + 1][dest]
         row[move.size] = min(row[move.size] + depth * depth, MAX_HISTORY_SCORE)
+
+
+class RandomMoveOrdering:
+    def order(self, state, player, moves, tt_move, ply, my_targets=None):
+        shuffled = list(moves)
+        random.shuffle(shuffled)
+        return shuffled
+
+    def record_killer(self, ply, move):
+        pass
+
+    def record_history(self, player, move, depth):
+        pass

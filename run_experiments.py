@@ -23,23 +23,23 @@ from helpers import get_valid_moves
 from runners import InProcessRunner
 from world import World
 
-# (center, S), (edge, M), (corner, L)
-SEEDS = [12, 0, 10]
+# Full 3x3 (center/edge/corner) x (S/M/L) grid
+SEEDS = [12, 19, 5, 2, 0, 4, 3, 7, 10]
 
 AGENTS: dict[str, dict] = {
     "random":        {"spec": "random_agent",        "kwargs": {}},
     "greedy":        {"spec": "greedy_agent",        "kwargs": {}},
-    "mcts_d4_eval2":         {"spec": "agents/mcts.py",      "kwargs": {"depth_limit": 4,    "eval_fn": 0}},
-    "mcts_d4_eval1":         {"spec": "agents/mcts.py",      "kwargs": {"depth_limit": 4,    "eval_fn": 1}},
-    "mcts_d4_eval1_c04":     {"spec": "agents/mcts.py",      "kwargs": {"depth_limit": 4,    "eval_fn": 1, "c": 0.4,  "select_by": "num"}},
-    "mcts_d4_eval1_val":     {"spec": "agents/mcts.py",      "kwargs": {"depth_limit": 4,    "eval_fn": 1, "c": 1.41, "select_by": "value"}},
-    "mcts_d4_eval1_c04_val": {"spec": "agents/mcts.py",      "kwargs": {"depth_limit": 4,    "eval_fn": 1, "c": 0.4,  "select_by": "value"}},
-    "mcts_d8_eval2":         {"spec": "agents/mcts.py",      "kwargs": {"depth_limit": 8,    "eval_fn": 0}},
-    "mcts_d8_eval1": {"spec": "agents/mcts.py",      "kwargs": {"depth_limit": 8,    "eval_fn": 1}},
-    "mcts_inf":      {"spec": "agents/mcts.py",      "kwargs": {"depth_limit": None, "eval_fn": 0}},
-    "ab_fast_eval2": {"spec": "agents/alpha_beta.py","kwargs": {"custH": True,  "evalF": 0}},
-    "ab_orig_eval2": {"spec": "agents/alpha_beta.py","kwargs": {"custH": False, "evalF": 0}},
-    "ab_orig_eval1": {"spec": "agents/alpha_beta.py","kwargs": {"custH": False, "evalF": 1}},
+    "mcts_d4_eval2": {"spec": "agents/mcts.py",      "kwargs": {"depth_limit": 4,    "eval_fn": 0, "c": 0.4, "select_by": "value"}},
+    "mcts_d4_eval1": {"spec": "agents/mcts.py",      "kwargs": {"depth_limit": 4,    "eval_fn": 1, "c": 0.4, "select_by": "value"}},
+    "mcts_d8_eval2": {"spec": "agents/mcts.py",      "kwargs": {"depth_limit": 8,    "eval_fn": 0, "c": 0.4, "select_by": "value"}},
+    "mcts_d8_eval1": {"spec": "agents/mcts.py",      "kwargs": {"depth_limit": 8,    "eval_fn": 1, "c": 0.4, "select_by": "value"}},
+    "mcts_inf":      {"spec": "agents/mcts.py",      "kwargs": {"depth_limit": None, "eval_fn": 0, "c": 0.4, "select_by": "value"}},
+    "ab_fast_eval2":      {"spec": "agents/alpha_beta.py","kwargs": {"custH": True,  "evalF": 0}},
+    "ab_orig_eval2":      {"spec": "agents/alpha_beta.py","kwargs": {"custH": False, "evalF": 0}},
+    "ab_orig_eval1":      {"spec": "agents/alpha_beta.py","kwargs": {"custH": False, "evalF": 1}},
+    "ab_fast_eval2_rand": {"spec": "agents/alpha_beta.py","kwargs": {"custH": True,  "evalF": 0, "random_order": True}},
+    "ab_orig_eval2_rand": {"spec": "agents/alpha_beta.py","kwargs": {"custH": False, "evalF": 0, "random_order": True}},
+    "ab_orig_eval1_rand": {"spec": "agents/alpha_beta.py","kwargs": {"custH": False, "evalF": 1, "random_order": True}},
 }
 
 SIZE_LABEL = {0: "S", 1: "M", 2: "L"}

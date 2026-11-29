@@ -4,7 +4,7 @@ import constants
 from agents.agent import Agent
 from agents.game_state import CustomBackend
 from agents.original_backend import OriginalBackend
-from agents.move_ordering import MoveOrdering
+from agents.move_ordering import MoveOrdering, RandomMoveOrdering
 from helpers import check_move_validity, get_valid_moves
 from store import register_agent
 from agents import evaluation, evaluation_functions
@@ -32,12 +32,12 @@ class _TimeUp(Exception):
 
 @register_agent("alpha_beta")
 class AlphaBeta(Agent):
-    def __init__(self, custH=True, evalF=0):
+    def __init__(self, custH=True, evalF=0, random_order=False):
         super().__init__()
         self.name = "AlphaBeta"
         self.use_custom_helpers = custH # False uses the framework helpers directly. True uses the optimized backend.
         self.eval_fn = EVAL_FNS[evalF]
-        self.ordering = MoveOrdering()
+        self.ordering = RandomMoveOrdering() if random_order else MoveOrdering()
         self.last_depth = 0
         self.last_score = 0
         self.last_nodes = 0
