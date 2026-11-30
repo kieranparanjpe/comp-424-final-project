@@ -34,6 +34,8 @@ def get_args(argv=None):
     parser = argparse.ArgumentParser(description="Goblet Gobblers simulator")
     parser.add_argument("--player_1", type=str, default="random_agent")
     parser.add_argument("--player_2", type=str, default="random_agent")
+    parser.add_argument("--p1_args", type=str, default=None, help="JSON dict of kwargs for player 1 __init__")
+    parser.add_argument("--p2_args", type=str, default=None, help="JSON dict of kwargs for player 2 __init__")
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--obstacle", type=str, default=None, help="r,c  (overrides the seed's obstacle)")
     parser.add_argument("--removed", type=str, default=None, choices=["S", "M", "L"])
@@ -52,6 +54,18 @@ def get_args(argv=None):
     parser.add_argument("--json", type=str, default=None, help="append one GameRecord per game to this .jsonl")
     parser.add_argument("--quiet", action="store_true", default=False)
     args = parser.parse_args(argv)
+    for flag in ("p1_args", "p2_args"):
+        raw = getattr(args, flag)
+        if raw is None:
+            setattr(args, flag, {})
+            continue
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            parser.error(f"--{flag} must be valid JSON: {exc}")
+        if not isinstance(parsed, dict):
+            parser.error(f"--{flag} must be a JSON object, got {type(parsed).__name__}")
+        setattr(args, flag, parsed)
     if args.autoplay and args.autoplay_runs % 2 != 0:
         parser.error("--autoplay_runs must be even (games are played in seat-swapped pairs)")
     if args.obstacle is not None:
@@ -80,7 +94,7 @@ def find_seed(start: int, obstacle=None, removed=None) -> int:
     raise ValueError(f"no seed from {start} on gives obstacle={obstacle} removed={removed}")
 
 
-def make_runner(spec: str, strict: bool):
+def make_runner(spec: str, strict: bool, agent_kwargs: dict | None = None):
     """Return the runner for one player.
 
     Takes: spec   - a registry name, e.g. "random_agent", or a path to a .py file.
@@ -89,8 +103,8 @@ def make_runner(spec: str, strict: bool):
     """
     if strict:
         from runners import SubprocessRunner
-        return SubprocessRunner(spec)
-    return InProcessRunner(spec)
+        return SubprocessRunner(spec, agent_kwargs=agent_kwargs)
+    return InProcessRunner(spec, agent_kwargs=agent_kwargs)
 
 
 class Simulator:
@@ -112,7 +126,8 @@ class Simulator:
         self.base_seed = find_seed(base, obstacle, removed) if (obstacle or removed is not None) else base
         self.json_out = open(args.json, "a") if args.json else None
 
-    def play_one(self, seed: int, p1: str, p2: str, display: bool = False):
+    def play_one(self, seed: int, p1: str, p2: str, display: bool = False,
+                 p1_kwargs: dict | None = None, p2_kwargs: dict | None = None):
         """Play one game and return its GameRecord.
 
         Takes: seed    - the game's seed.
@@ -122,7 +137,7 @@ class Simulator:
         that needs a person at the keyboard (human_agent) stops the program with an error.
         """
         a = self.args
-        world = World(seed, make_runner(p1, a.strict), make_runner(p2, a.strict), **self.rules,
+        world = World(seed, make_runner(p1, a.strict, p1_kwargs), make_runner(p2, a.strict, p2_kwargs), **self.rules,
                       display=display, display_delay=a.display_delay, max_plies=a.max_plies,
                       soft_limit=a.soft_limit, hard_limit=a.hard_limit)
         if a.autoplay and any(getattr(r, "interactive", False) for r in (world.runner_1, world.runner_2)):
@@ -140,7 +155,8 @@ class Simulator:
         """
         a = self.args
         logger.info("Rules: allow_moves=%s win_length=%d max_plies=%d", a.allow_moves, a.win_length, a.max_plies)
-        record = self.play_one(self.base_seed, a.player_1, a.player_2, display=a.display)
+        record = self.play_one(self.base_seed, a.player_1, a.player_2, display=a.display,
+                               p1_kwargs=a.p1_args, p2_kwargs=a.p2_args)
         if record.load_error:
             logger.error("failed to load: %s", record.load_error[-300:])
         for m in ([] if a.quiet else record.moves):   # --quiet: only the result line
@@ -148,7 +164,7 @@ class Simulator:
                 logger.info("ply %2d P%d passes", m["ply"], m["player"])
             else:
                 logger.info("ply %2d P%d %s -> %s size %d  (%.3f s) %s", m["ply"], m["player"],
-                            m["src"], m["dest"], m["size"], m["agent_time"], " ".join(m["flags"]))
+                            m["src"], m["dest"], m["size"], m["agent_time"], " ".join(m["flags"]) + " " + (m["detail"] or ""))
         logger.info(record.summary_line())
         if a.display:                                # keep the final board on screen until the window is closed
             import matplotlib.pyplot as plt
@@ -212,8 +228,13 @@ class Simulator:
         a = self.args
         pairs = a.autoplay_runs // 2
         specs = (a.player_1, a.player_2)
-        # One set of totals per command-line player, even when both players are the same agent.
-        labels = specs if specs[0] != specs[1] else (f"{specs[0]} (player_1)", f"{specs[1]} (player_2)")
+        kwargs = (a.p1_args, a.p2_args)
+        labels = tuple(
+            f"{s} {json.dumps(kw, sort_keys=True)}" if kw else s
+            for s, kw in zip(specs, kwargs)
+        )
+        if labels[0] == labels[1]:
+            labels = (f"{labels[0]} (player_1)", f"{labels[1]} (player_2)")
         tally = {label: {"W": 0, "D": 0, "L": 0, "as_p1_wins": 0, "times": [], "strikes": {}, "forfeits": 0}
                  for label in labels}
         print(f"Rules: allow_moves={a.allow_moves}  win_length={a.win_length}  max_plies={a.max_plies}")
@@ -222,7 +243,8 @@ class Simulator:
         try:
             for i in range(pairs):
                 for first, second in ((0, 1), (1, 0)):          # one seed, seats swapped
-                    record = self.play_one(self.base_seed + i, specs[first], specs[second])
+                    record = self.play_one(self.base_seed + i, specs[first], specs[second],
+                                           p1_kwargs=kwargs[first], p2_kwargs=kwargs[second])
                     if record.load_error:
                         game = 2 * i + first + 1
                         raise SystemExit(f"error: an agent failed to load in game {game} of {a.autoplay_runs}. Autoplay "

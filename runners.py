@@ -220,9 +220,11 @@ class InProcessRunner:
     registry_name: the name a .py file is expected to register with @register_agent.
     """
 
-    def __init__(self, agent_spec: str, registry_name: str = "student_agent"):
+    def __init__(self, agent_spec: str, registry_name: str = "student_agent",
+                 agent_kwargs: dict | None = None):
         self.agent_spec = agent_spec
         self.registry_name = registry_name
+        self.agent_kwargs = dict(agent_kwargs or {})
         self.name = agent_display_name(agent_spec)
         self.agent = None        # the agent object. Created in start(), not here, so that a crash
                                  # or a slow __init__ is timed and costs that game, not the program.
@@ -254,7 +256,7 @@ class InProcessRunner:
         try:
             cls = load_agent_class(self.agent_spec, self.registry_name)
             try:
-                self.agent = cls()
+                self.agent = cls(**self.agent_kwargs)
             except KeyboardInterrupt:
                 raise
             except BaseException as exc:     # includes SystemExit: an agent must not end the program
@@ -617,7 +619,7 @@ def agent_host_main(conn, cfg: dict) -> None:
         _install_import_guard()
         cls = load_agent_class(agent_file, registry_name)
         t0 = time.perf_counter()
-        agent = cls()
+        agent = cls(**cfg.get("agent_kwargs", {}))
         init_time = time.perf_counter() - t0
         _send_reply(conn, "ready", init_time, constants.current_rules(), missing)
     except BaseException:
@@ -774,11 +776,12 @@ class SubprocessRunner:
     """
 
     def __init__(self, agent_spec: str, registry_name: str = "student_agent", limits: dict | None = None,
-                 log_dir: str | None = None):
+                 log_dir: str | None = None, agent_kwargs: dict | None = None):
         import constants
         if _is_file_spec(agent_spec):
             agent_spec = os.path.abspath(agent_spec)   # the child changes directory before it loads the file
         self.agent_spec, self.registry_name = agent_spec, registry_name
+        self.agent_kwargs = dict(agent_kwargs or {})
         self.name = agent_display_name(agent_spec)
         self.limits = {"memory_limit_mb": constants.MEMORY_LIMIT_MB, "hard_limit": constants.STEP_HARD_LIMIT,
                        "max_plies": constants.MAX_PLIES, "init_limit": constants.INIT_TIME_LIMIT,
@@ -884,7 +887,8 @@ class SubprocessRunner:
                 fd, self.log_path = tempfile.mkstemp(prefix=f"agent_seat{seat}_", suffix=".txt")
                 os.close(fd)
             cfg = dict(self.limits, agent_file=self.agent_spec, registry_name=self.registry_name,
-                       rules=dict(rules), log_path=self.log_path, work_dir=self.work_dir)
+                       rules=dict(rules), log_path=self.log_path, work_dir=self.work_dir,
+                       agent_kwargs=self.agent_kwargs)
             ctx = multiprocessing.get_context("spawn")
             self.conn, child = ctx.Pipe()
             self.proc = ctx.Process(target=agent_host_main, args=(child, cfg), daemon=True)
