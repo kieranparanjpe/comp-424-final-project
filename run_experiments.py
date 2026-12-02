@@ -35,6 +35,7 @@ AGENTS: dict[str, dict] = {
     "mcts_d8_eval1": {"spec": "agents/mcts.py",      "kwargs": {"depth_limit": 8,    "eval_fn": 1, "c": 0.4, "select_by": "value"}},
     "mcts_inf":      {"spec": "agents/mcts.py",      "kwargs": {"depth_limit": None, "eval_fn": 0, "c": 0.4, "select_by": "value"}},
     "ab_fast_eval2":      {"spec": "agents/alpha_beta.py","kwargs": {"custH": True,  "evalF": 0}},
+    "ab_fast_learned":    {"spec": "agents/alpha_beta.py","kwargs": {"custH": True,  "evalF": 2}},
     "ab_orig_eval2":      {"spec": "agents/alpha_beta.py","kwargs": {"custH": False, "evalF": 0}},
     "ab_orig_eval1":      {"spec": "agents/alpha_beta.py","kwargs": {"custH": False, "evalF": 1}},
     "ab_fast_eval2_rand": {"spec": "agents/alpha_beta.py","kwargs": {"custH": True,  "evalF": 0, "random_order": True}},

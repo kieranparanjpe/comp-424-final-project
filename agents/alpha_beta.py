@@ -9,7 +9,7 @@ from helpers import check_move_validity, get_valid_moves
 from store import register_agent
 from agents import evaluation, evaluation_functions
 
-EVAL_FNS = [evaluation.evaluate, evaluation_functions.evaluate]
+EVAL_FNS = [evaluation.evaluate, evaluation_functions.evaluate, evaluation.evaluate_learned]
 
 DEFAULT_MAX_PLIES = 100
 TIME_MARGIN = 0.25
@@ -32,11 +32,15 @@ class _TimeUp(Exception):
 
 @register_agent("alpha_beta")
 class AlphaBeta(Agent):
-    def __init__(self, custH=True, evalF=0, random_order=False):
+    def __init__(self, custH=True, evalF=0, random_order=False, weights=None):
         super().__init__()
         self.name = "AlphaBeta"
         self.use_custom_helpers = custH # False uses the framework helpers directly. True uses the optimized backend.
-        self.eval_fn = EVAL_FNS[evalF]
+        if weights is not None:
+            w = {**evaluation.DEFAULT_WEIGHTS, **weights}
+            self.eval_fn = lambda s, p: evaluation.evaluate(s, p, w)
+        else:
+            self.eval_fn = EVAL_FNS[evalF]
         self.ordering = RandomMoveOrdering() if random_order else MoveOrdering()
         self.last_depth = 0
         self.last_score = 0
