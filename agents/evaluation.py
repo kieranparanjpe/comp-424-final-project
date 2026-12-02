@@ -20,25 +20,61 @@ LINE_CAPPED_WEIGHT = 5
 LINE_CONTESTED_WEIGHT = 4
 LARGE_SIZE = 2
 
+DEFAULT_WEIGHTS = {
+    "TOP_PIECE_VALUES": TOP_PIECE_VALUES,
+    "BURIED_PIECE_VALUES": BURIED_PIECE_VALUES,
+    "RESERVE_PIECE_VALUES": RESERVE_PIECE_VALUES,
+    "OPEN_LINE_SCORES": OPEN_LINE_SCORES,
+    "EVAL_HEAT_BASE": EVAL_HEAT_BASE,
+    "EVAL_MULTI_THREAT_PENALTY": EVAL_MULTI_THREAT_PENALTY,
+    "EVAL_DOUBLE_THREAT_BONUS": EVAL_DOUBLE_THREAT_BONUS,
+    "LINE_OPEN_SIZE_WEIGHT": LINE_OPEN_SIZE_WEIGHT,
+    "LINE_BLOCKED_THREAT_BASE": LINE_BLOCKED_THREAT_BASE,
+    "LINE_BLOCKED_THREAT_SIZE_WEIGHT": LINE_BLOCKED_THREAT_SIZE_WEIGHT,
+    "LINE_BLOCKED_SETUP_BASE": LINE_BLOCKED_SETUP_BASE,
+    "LINE_CAPPED_WEIGHT": LINE_CAPPED_WEIGHT,
+    "LINE_CONTESTED_WEIGHT": LINE_CONTESTED_WEIGHT,
+}
 
-def open_points(count, win_length):
-    return OPEN_LINE_SCORES.get(win_length - count, 0)
+LEARNED_WEIGHTS = {
+    "TOP_PIECE_VALUES": (-178.8, 128.3, 43.8),
+    "BURIED_PIECE_VALUES": (-341.4, -12.9, 10.0),
+    "RESERVE_PIECE_VALUES": (-154.4, 146.1, 54.2),
+    "OPEN_LINE_SCORES": {1: 123.1, 2: -47.6, 3: -34.3},
+    "EVAL_HEAT_BASE": 79.5,
+    "EVAL_MULTI_THREAT_PENALTY": 9993.2,
+    "EVAL_DOUBLE_THREAT_BONUS": -9206.8,
+    "LINE_OPEN_SIZE_WEIGHT": 3.0,
+    "LINE_BLOCKED_THREAT_BASE": 463.0,
+    "LINE_BLOCKED_THREAT_SIZE_WEIGHT": -34.5,
+    "LINE_BLOCKED_SETUP_BASE": 11.9,
+    "LINE_CAPPED_WEIGHT": 5.6,
+    "LINE_CONTESTED_WEIGHT": 4.0,
+}
 
 
-def evaluate(state, player):
+def open_points(count, win_length, w=DEFAULT_WEIGHTS):
+    return w["OPEN_LINE_SCORES"].get(win_length - count, 0)
+
+
+def evaluate(state, player, w=DEFAULT_WEIGHTS):
     my_targets = state.threats(player)
     if state.can_win(player, my_targets):
         return MATE - 1
     opponent = 3 - player
     opponent_targets = state.threats(opponent)
-    score = material(state, player) - material(state, opponent)
-    score += lines(state, player) - lines(state, opponent)
+    score = material(state, player, w) - material(state, opponent, w)
+    score += lines(state, player, w) - lines(state, opponent, w)
     if len(opponent_targets) >= DOUBLE_THREAT_MIN:
-        score -= EVAL_MULTI_THREAT_PENALTY
+        score -= w["EVAL_MULTI_THREAT_PENALTY"]
     return max(-EVAL_SCORE_CLAMP, min(EVAL_SCORE_CLAMP, score))
 
 
-def material(state, player):
+def evaluate_learned(state, player):
+    return evaluate(state, player, LEARNED_WEIGHTS)
+
+
+def material(state, player, w=DEFAULT_WEIGHTS):
     score = 0
     for index in state.playable:
         top_size, owner, heat = state.sz[index], state.own[index], state.heat[index]
@@ -48,13 +84,13 @@ def material(state, player):
         for size in PIECE_SIZES:
             if state.cells[base + size] == player:
                 if size == top_size:
-                    score += TOP_PIECE_VALUES[size] + heat * (EVAL_HEAT_BASE + size)
+                    score += w["TOP_PIECE_VALUES"][size] + heat * (w["EVAL_HEAT_BASE"] + size)
                 else:
-                    score += BURIED_PIECE_VALUES[size]
-    return score + sum(state.res[player][size] * RESERVE_PIECE_VALUES[size] for size in PIECE_SIZES)
+                    score += w["BURIED_PIECE_VALUES"][size]
+    return score + sum(state.res[player][size] * w["RESERVE_PIECE_VALUES"][size] for size in PIECE_SIZES)
 
 
-def lines(state, player):
+def lines(state, player, w=DEFAULT_WEIGHTS):
     opponent = 3 - player
     total = threats = 0
     for line_cells in state.line_cells:
@@ -71,18 +107,18 @@ def lines(state, player):
         if own_count == 0:
             continue
         if opponent_count == 0:
-            total += open_points(own_count, state.W) + size_sum * LINE_OPEN_SIZE_WEIGHT
+            total += open_points(own_count, state.W, w) + size_sum * w["LINE_OPEN_SIZE_WEIGHT"]
             if own_count == state.W - 1:
                 threats += 1
         elif opponent_count == 1 and opponent_size < LARGE_SIZE and own_count == state.W - 1:
-            total += LINE_BLOCKED_THREAT_BASE + size_sum * LINE_BLOCKED_THREAT_SIZE_WEIGHT
+            total += w["LINE_BLOCKED_THREAT_BASE"] + size_sum * w["LINE_BLOCKED_THREAT_SIZE_WEIGHT"]
             threats += 1
         elif opponent_count == 1 and opponent_size < LARGE_SIZE and own_count == state.W - 2:
-            total += LINE_BLOCKED_SETUP_BASE + size_sum
+            total += w["LINE_BLOCKED_SETUP_BASE"] + size_sum
         elif opponent_count == 1 and opponent_size >= LARGE_SIZE:
-            total += LINE_CAPPED_WEIGHT * own_count
+            total += w["LINE_CAPPED_WEIGHT"] * own_count
         elif own_count > opponent_count:
-            total += LINE_CONTESTED_WEIGHT * own_count
+            total += w["LINE_CONTESTED_WEIGHT"] * own_count
     if threats >= DOUBLE_THREAT_MIN:
-        total += EVAL_DOUBLE_THREAT_BONUS
+        total += w["EVAL_DOUBLE_THREAT_BONUS"]
     return total
