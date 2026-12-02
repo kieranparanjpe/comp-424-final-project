@@ -34,10 +34,10 @@ SOFT_TIME_RATIO = 0.45
 MAX_DEPTH = 30
 MAX_TT_ENTRIES = 250_000
 
-TOP_VALS = (15, 35, 60)
-BURIED_VALS = (2, 5, 10)
-RESERVE_VALS = (5, 15, 40)
-OPEN_LINE_SCORES = {1: 5000, 2: 180, 3: 25}
+TOP_VALS = (-178.8, 128.3, 43.8)
+BURIED_VALS = (-341.4, -12.9, 10.0)
+RESERVE_VALS = (-154.4, 146.1, 54.2)
+OPEN_LINE_SCORES = {1: 123.1, 2: -47.6, 3: -34.3}
 
 COORDS = tuple((r, c) for r in range(BOARD_SIZE) for c in range(BOARD_SIZE))
 COORD_TO_IDX = {coord: i for i, coord in enumerate(COORDS)}
@@ -58,7 +58,7 @@ def evaluate(state, player):
     score = eval_material(state, player) - eval_material(state, opp)
     score += eval_lines(state, player) - eval_lines(state, opp)
     if len(opp_threats) >= 2:
-        score -= 22_000
+        score -= 9993.2
 
     return max(-80_000, min(80_000, score))
 
@@ -74,7 +74,7 @@ def eval_material(state, player):
         for sz in range(3):
             if state.cells[base + sz] == player:
                 if sz == top_sz:
-                    score += TOP_VALS[sz] + heat * (5 + sz)
+                    score += TOP_VALS[sz] + heat * (79.5 + sz)
                 else:
                     score += BURIED_VALS[sz]
 
@@ -107,22 +107,22 @@ def eval_lines(state, player):
             continue
 
         if opp_cnt == 0:
-            total += OPEN_LINE_SCORES.get(win_len - own_cnt, 0) + 5 * size_sum
+            total += OPEN_LINE_SCORES.get(win_len - own_cnt, 0) + 3.0 * size_sum
             if own_cnt == win_len - 1:
                 threats += 1
         elif opp_cnt == 1 and opp_sz < 2 and own_cnt == win_len - 1:
             # opponent is blocking with a small/medium piece that we can still gobble
-            total += 900 + 2 * size_sum
+            total += 463.0 - 34.5 * size_sum
             threats += 1
         elif opp_cnt == 1 and opp_sz < 2 and own_cnt == win_len - 2:
-            total += 60 + size_sum
+            total += 11.9 + size_sum
         elif opp_cnt == 1 and opp_sz == 2:
-            total += 5 * own_cnt
+            total += 5.6 * own_cnt
         elif own_cnt > opp_cnt:
-            total += 5 * own_cnt
+            total += 4.0 * own_cnt
 
     if threats >= 2:
-        total += 2800
+        total -= 9206.8
     return total
 
 
